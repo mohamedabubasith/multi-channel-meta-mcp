@@ -25,7 +25,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(probe, "have_ffmpeg", lambda: False)
     monkeypatch.setattr(instagram, "POLL_S", 0)
     yield
-    Graph.transport = None
+    Graph.transport = Graph.sync_transport = None
 
 
 @pytest.fixture
@@ -48,7 +48,15 @@ def meta():
     calls: list[dict] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
-        calls.append({"method": req.method, "path": req.url.path, "body": req.content, "headers": req.headers})
+        calls.append(
+            {
+                "method": req.method,
+                "host": req.url.host,
+                "path": req.url.path,
+                "body": req.content,
+                "headers": req.headers,
+            }
+        )
         for (m, suffix), queue in sorted(routes.items(), key=lambda kv: -len(kv[0][1])):
             if req.method == m and req.url.path.endswith(suffix):
                 status, body = queue.pop(0) if len(queue) > 1 else queue[0]

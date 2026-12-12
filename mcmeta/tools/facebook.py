@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from .. import graph, notify
-from ..auth.store import resolve
+from ..auth.store import need_page, resolve
 from ..errors import MetaError
 from ..models.content import MediaItem, MediaList
 from ..models.publish import PublishResult
@@ -69,7 +69,7 @@ async def fb_publish(
     media already posted on Facebook, and enforces the daily cap. Videos keep processing on Meta's side after this
     returns; fb_publish_status shows when they are live."""
     acc = resolve(account)
-    page, alias = acc.page_id, acc.alias
+    page, alias = need_page(acc), acc.alias
     sched = _schedule(scheduled_at)
     warnings: list[str] = []
     sha, frames, duration = "", [], 0.0
@@ -190,7 +190,7 @@ async def fb_posts_list(
     }
     if page_token:
         params["after"] = page_token
-    r = await graph.get(account, f"{acc.page_id}/posts", params)
+    r = await graph.get(account, f"{need_page(acc)}/posts", params)
     items = [
         MediaItem(
             id=p["id"],

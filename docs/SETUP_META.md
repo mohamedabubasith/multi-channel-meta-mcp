@@ -1,5 +1,11 @@
 # Set up your Meta app
 
+Pick one login for the server with `MCMETA_LOGIN`:
+
+- `facebook` (default): Facebook Pages, and Instagram accounts linked to them. Follow sections 1-5 below.
+- `instagram`: Instagram professional accounts on their own, no Facebook Page needed; the Facebook tools are hidden.
+  Follow [Instagram login](#instagram-login) at the end.
+
 The server signs in to Facebook with **your own** Meta app. Nobody else's app is involved, and the app only signs in
 Pages you manage, so it can stay in development mode: no App Review is needed for your own accounts.
 
@@ -87,3 +93,17 @@ Most people should not do this: each person can create their own app in a few mi
 If you only post to Instagram, leave out `pages_manage_posts`. The Page permissions `pages_show_list`,
 `pages_read_engagement` and `business_management` stay: they are how the login finds the Instagram account linked
 to your Page.
+
+## Instagram login
+
+For `MCMETA_LOGIN=instagram`. Needs a server with an https address (Instagram only returns to https).
+
+1. In your Meta app: **Use cases > Instagram API > Customise > API setup with Instagram login**.
+2. Copy the **Instagram app ID** and **Instagram app secret** shown there (they differ from the Meta App ID).
+3. Under **Set up Instagram business login > Business login settings**, add the OAuth redirect URI
+   `https://<your-server>/auth/meta/callback` and save.
+4. On the server set `MCMETA_LOGIN=instagram`, `MCMETA_IG_APP_ID` and `MCMETA_IG_APP_SECRET`, then restart it.
+5. Open `https://<your-server>/auth/meta`, type an alias and the server password, and sign in with Instagram.
+
+The login lasts 60 days; the server renews it by itself when it is used, so an account used at least every
+~45 days never expires. If it does expire, sign in again at `/auth/meta`.

@@ -18,6 +18,7 @@ from starlette.responses import HTMLResponse, RedirectResponse
 
 from ..auth import login
 from ..auth.store import validate_alias
+from ..config import login_mode
 
 TTL = 600
 # ponytail: in-memory pending logins, one server process; move to state.db if it ever runs several workers
@@ -36,12 +37,22 @@ def _page(body: str, status: int = 200) -> HTMLResponse:
 
 def _form(error: str = "", alias: str = "") -> HTMLResponse:
     err = f"<p style=color:#b00>{escape(error)}</p>" if error else ""
+    if login_mode() == "instagram":
+        head, site = (
+            "<h2>Add an Instagram account</h2><p>Signs in with Instagram and saves the account here.</p>",
+            "Instagram",
+        )
+    else:
+        head = (
+            "<h2>Add a Facebook Page / Instagram account</h2>"
+            "<p>Signs in with Facebook and saves the Page (and its linked Instagram account) here.</p>"
+        )
+        site = "Facebook"
     return _page(
-        "<h2>Add a Facebook Page / Instagram account</h2>"
-        "<p>Signs in with Facebook and saves the Page (and its linked Instagram account) on this server.</p>"
-        f'{err}<form method=post><input name=alias placeholder="Alias, e.g. main" value="{escape(alias)}" required>'
+        f"{head}{err}<form method=post>"
+        f'<input name=alias placeholder="Alias, e.g. main" value="{escape(alias)}" required>'
         '<input type=password name=password placeholder="Server password" required>'
-        "<button>Continue to Facebook</button></form>"
+        f"<button>Continue to {site}</button></form>"
     )
 
 
@@ -62,7 +73,9 @@ def _pop(key: str) -> dict | None:
 def _done(acc) -> HTMLResponse:
     ig = f"Instagram <b>@{escape(acc.ig_username)}</b>" if acc.ig_username else "no linked Instagram account"
     return _page(
-        f"<h2>Added '{escape(acc.alias)}'</h2><p>Page <b>{escape(acc.page_name)}</b> with {ig}.</p>"
+        f"<h2>Added '{escape(acc.alias)}'</h2><p>"
+        + (f"Page <b>{escape(acc.page_name)}</b> with {ig}." if acc.page_id else f"{ig[0].upper()}{ig[1:]}.")
+        + "</p>"
         "<p>You can close this tab.</p>"
     )
 
@@ -83,7 +96,9 @@ def register(app: FastAPI, public_url: str, password: str) -> None:
             return _form("Wrong password.", alias)
         try:
             validate_alias(alias)
-            url = login.dialog_url(redirect, _put({"alias": alias}))
+            state = _put({"alias": alias})
+            ig = login_mode() == "instagram"
+            url = (login.ig_dialog_url if ig else login.dialog_url)(redirect, state)
         except Exception as e:  # noqa: BLE001 - shown to the owner
             return _form(str(e), alias)
         return RedirectResponse(url, status_code=303)
@@ -98,6 +113,12 @@ def register(app: FastAPI, public_url: str, password: str) -> None:
             )
         if "error" in q or "code" not in q:
             return _page(f"<p>Facebook sign-in was cancelled: {escape(q.get('error_description', ''))}</p>", 400)
+        if login_mode() == "instagram":
+            try:
+                profile, tok = await anyio.to_thread.run_sync(login.ig_exchange, q["code"], redirect)
+                return _done(await anyio.to_thread.run_sync(login.ig_save, st["alias"], profile, tok))
+            except Exception as e:  # noqa: BLE001
+                return _page(f"<p>{escape(str(e))}</p>", 400)
         try:
             pages, granted = await anyio.to_thread.run_sync(login.exchange, q["code"], redirect)
         except Exception as e:  # noqa: BLE001

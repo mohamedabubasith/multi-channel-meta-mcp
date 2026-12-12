@@ -26,12 +26,13 @@ ALIAS_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 @dataclass
 class Account:
     alias: str
-    page_id: str
+    page_id: str = ""  # empty for accounts added with Instagram login
     page_name: str = ""
     ig_user_id: str = ""  # empty when the Page has no linked Instagram professional account
     ig_username: str = ""
     scopes: list[str] = field(default_factory=list)
     added_at: str = ""
+    login: str = "facebook"  # facebook | instagram: which login (and Graph host) this account uses
 
 
 def _registry_path() -> Path:
@@ -79,6 +80,15 @@ def resolve(account: str) -> Account:
     raise AccountError(f"Unknown account '{account}'. Known aliases: {', '.join(sorted(accounts))}.")
 
 
+def need_page(acc: Account) -> str:
+    if not acc.page_id:
+        raise AccountError(
+            f"'{acc.alias}' is an Instagram-only account (Instagram login), so it has no Facebook Page. Facebook tools "
+            "need an account added with MCMETA_LOGIN=facebook."
+        )
+    return acc.page_id
+
+
 def need_instagram(acc: Account) -> str:
     if not acc.ig_user_id:
         raise AccountError(
@@ -91,9 +101,10 @@ def need_instagram(acc: Account) -> str:
 
 def add_account(acc: Account, token_json: str) -> None:
     accounts = load_accounts()
+    key = acc.page_id or acc.ig_user_id
     for other in accounts.values():
-        if other.page_id == acc.page_id and other.alias != acc.alias:
-            raise AccountError(f"Page {acc.page_id} is already added as '{other.alias}'.")
+        if key and key in (other.page_id, other.ig_user_id) and other.alias != acc.alias:
+            raise AccountError(f"This account ({key}) is already added as '{other.alias}'.")
     acc.added_at = acc.added_at or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     save_token(acc.alias, token_json)
     accounts[acc.alias] = acc

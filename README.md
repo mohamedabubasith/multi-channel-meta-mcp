@@ -30,8 +30,8 @@ and link posts (now or scheduled). Every action names its account, so the AI nev
 
 ## What you need
 
-- A **Facebook Page** you manage. For Instagram: an Instagram **professional** account (Business or Creator)
-  linked to that Page.
+- An Instagram **professional** account (Business or Creator). With `MCMETA_LOGIN=instagram` that is all; with
+  the default `MCMETA_LOGIN=facebook` you also need a **Facebook Page** you manage, linked to the Instagram account.
 - **Your own Meta app.** This repository has no app of its own: whoever runs the server creates a free app at
   developers.facebook.com and keeps its secret on their machine. It is only used to sign in your own Pages.
   Step by step: [docs/SETUP_META.md](docs/SETUP_META.md).
@@ -92,6 +92,8 @@ Full inputs: [docs/TOOLS.md](docs/TOOLS.md). Options: `--read-only`, `--transpor
 | Variable | Default | Meaning |
 |---|---|---|
 | `MCMETA_SERVE` | `mcp` | `mcp`, `api` or `both` |
+| `MCMETA_LOGIN` | `facebook` | `facebook` (Pages + linked Instagram) or `instagram` (Instagram only, no Page; hides Facebook tools) |
+| `MCMETA_IG_APP_ID`, `MCMETA_IG_APP_SECRET` | | Instagram app id and secret, for `MCMETA_LOGIN=instagram` |
 | `MCMETA_HTTP_TOKEN` | | Bearer token, at least 24 characters; required off localhost |
 | `MCMETA_PUBLIC_URL` | | Public https address; turns on the claude.ai login |
 | `MCMETA_APP_ID`, `MCMETA_APP_SECRET` | | Instead of `app.json` |
