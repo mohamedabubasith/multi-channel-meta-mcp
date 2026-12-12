@@ -44,7 +44,7 @@ def meta_app() -> tuple[str, str, str]:
     env = [os.environ.get(k, "") for k in ("MCMETA_APP_ID", "MCMETA_APP_SECRET", "MCMETA_LOGIN_CONFIG_ID")]
     raw = json.loads(app_path().read_text()) if app_path().exists() else {}
     keys = ("app_id", "app_secret", "config_id")
-    app_id, secret, config_id = (e or str(raw.get(k, "")) for e, k in zip(env, keys, strict=True))
+    app_id, secret, config_id = ((e or str(raw.get(k, ""))).strip() for e, k in zip(env, keys, strict=True))
     return app_id, secret, config_id
 
 

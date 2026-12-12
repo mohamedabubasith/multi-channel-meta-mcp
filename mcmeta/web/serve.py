@@ -96,6 +96,8 @@ def oauth_provider():
 def serve(server: MCPServer, host: str, port: int, provider=None) -> None:
     import uvicorn
 
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # its INFO lines print full URLs, secrets included
+
     token = os.environ.get("MCMETA_HTTP_TOKEN", "")
     if not token and not _loopback(host):
         raise SystemExit(

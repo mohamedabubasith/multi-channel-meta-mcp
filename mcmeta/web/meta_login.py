@@ -104,8 +104,12 @@ def register(app: FastAPI, public_url: str, password: str) -> None:
             return _page(f"<p>{escape(str(e))}</p>", 400)
         if not pages:
             return _page(
-                "<p>This login manages no Pages the app may see. <a href=/auth/meta>Sign in again</a> and tick the "
-                "Page on Facebook's 'choose Pages' screen.</p>",
+                "<h2>No Page was shared</h2><p>Facebook returned no Pages for this login, so there is nothing to save. "
+                "The Instagram account is reached through its linked Facebook Page, so the Page must be ticked too.</p>"
+                "<ol><li>On Facebook open <b>Settings &amp; privacy &gt; Settings &gt; Business integrations</b> and "
+                "remove this app (Facebook otherwise skips the choose screen next time).</li>"
+                "<li><a href=/auth/meta>Sign in again</a> and tick <b>both</b> the Page and the Instagram account."
+                "</li></ol>",
                 400,
             )
         if len(pages) == 1:
