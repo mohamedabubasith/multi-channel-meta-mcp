@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+# never commit logins or Meta app secrets
+client_secret*.json
+tokens/
+*.token.json
+.env
+app.json

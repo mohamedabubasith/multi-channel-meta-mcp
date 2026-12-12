@@ -1,0 +1,45 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - run: uv sync --group dev --python ${{ matrix.python }}
+      - run: uv run black --check .
+      - run: uv run ruff check .
+      - run: uv run pytest
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t mcmeta .
+      - name: Container starts, refuses no token, answers /healthz
+        run: |
+          docker run -d --name mcmeta-test -p 8765:8765 -e MCMETA_HTTP_TOKEN=$(openssl rand -hex 24) mcmeta
+          for i in $(seq 1 30); do curl -sf localhost:8765/healthz && break; sleep 1; done
+          curl -sf localhost:8765/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8765/mcp)" = 401
+          docker exec mcmeta-test sh -c 'touch /config/x /data/x'
+          docker run --rm --entrypoint multi-channel-meta-mcp mcmeta --transport http --host 0.0.0.0 2>&1 | grep -q "without a token"

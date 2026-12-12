@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0 - 2026-12-12
+
+First release.
+
+- Instagram: `ig_publish` (Reel, photo, carousel, story; videos by resumable upload from a file or URL),
+  `ig_publish_resume`, `ig_publishing_limit`, `ig_media_list`.
+- Facebook Pages: `fb_publish` (Reel, video, photo, text/link; now or scheduled), `fb_publish_status`,
+  `fb_posts_list`.
+- `meta_accounts_list`; `mcmeta auth add|list|remove|export|import` with Facebook Login on a localhost callback;
+  Page tokens in the OS keychain.
+- Duplicate guard per platform (exact file and re-encoded copies), daily cap per account, audit log.
+- MCP over stdio and Streamable HTTP, REST API (`MCMETA_SERVE=mcp|api|both`, `{data, meta}`, RFC 9457 errors),
+  claude.ai connector login (OAuth 2.1).
