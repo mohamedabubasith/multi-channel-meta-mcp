@@ -15,11 +15,13 @@ Pages you manage, so it can stay in development mode: no App Review is needed fo
 1. Go to https://developers.facebook.com/apps and choose **Create app**.
 2. Use case: **Other**, then app type **Business**. Give it any name (for example "My Pages MCP").
 3. In the app dashboard, add the product **Facebook Login for Business** (or **Facebook Login**).
-4. Under the login product's **Settings**, add this to **Valid OAuth Redirect URIs**:
+4. Under the login product's **Settings**, add your server's sign-in address to **Valid OAuth Redirect URIs**
+   (Meta accepts only https here):
    ```
-   http://localhost:8766/callback
+   https://<your-server>/auth/meta/callback
    ```
-   (Change the port if you run `mcmeta auth add --port <n>`.)
+   Signing in from a terminal (`mcmeta auth add`, on `http://localhost:8766/callback`) needs no entry: Meta allows
+   localhost while the app is in development mode.
 5. *App settings > Basic*: copy the **App ID** and **App Secret**.
 
 If your login product asks for a **configuration** (Facebook Login for Business does), create one with these
@@ -28,6 +30,9 @@ permissions and copy its id into `MCMETA_LOGIN_CONFIG_ID` or `"config_id"` in `a
 `instagram_content_publish`. Token type: *User access token*.
 
 ## 3. Save the app on your machine
+
+On a server, set `MCMETA_APP_ID` and `MCMETA_APP_SECRET` (and `MCMETA_LOGIN_CONFIG_ID` if you made one) as
+secret environment variables instead.
 
 ```bash
 mkdir -p ~/.config/multi-channel-meta-mcp
@@ -40,6 +45,11 @@ chmod 600 ~/.config/multi-channel-meta-mcp/app.json
 Never commit this file. `MCMETA_APP_ID` and `MCMETA_APP_SECRET` work instead of the file.
 
 ## 4. Add a Page
+
+On a server (with `MCMETA_PUBLIC_URL` and `MCMETA_HTTP_TOKEN` set): open `https://<your-server>/auth/meta`, type an
+alias and the server password (`MCMETA_OAUTH_PASSWORD`, or the HTTP token), and continue to Facebook.
+
+On your own computer:
 
 ```bash
 mcmeta auth add main
@@ -71,3 +81,9 @@ Most people should not do this: each person can create their own app in a few mi
   300 MB. Photos: JPEG, from a public URL. Carousels: 2 to 10 items.
 - Facebook: Reels 3 to 90 s, vertical. Scheduling: 10 minutes to 30 days ahead.
 - Instagram's API can't schedule posts; schedule them from your own tool (cron, n8n) or post now.
+
+## Instagram only
+
+If you only post to Instagram, leave out `pages_manage_posts`. The Page permissions `pages_show_list`,
+`pages_read_engagement` and `business_management` stay: they are how the login finds the Instagram account linked
+to your Page.

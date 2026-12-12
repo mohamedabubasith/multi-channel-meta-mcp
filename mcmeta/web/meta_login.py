@@ -1,0 +1,138 @@
+"""Sign in a Facebook Page / Instagram account from the browser, on the server itself (https redirect).
+
+/auth/meta asks for an alias and the server password, sends the owner to Facebook, and the callback saves the
+chosen Page's token on the server. Same result as `mcmeta auth add` on a computer, without moving logins around.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hmac
+import secrets
+import time
+from html import escape
+
+import anyio
+from fastapi import FastAPI, Request
+from starlette.responses import HTMLResponse, RedirectResponse
+
+from ..auth import login
+from ..auth.store import validate_alias
+
+TTL = 600
+# ponytail: in-memory pending logins, one server process; move to state.db if it ever runs several workers
+_pending: dict[str, dict] = {}
+
+STYLE = (
+    "<style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;line-height:1.5}"
+    "input,button{font:inherit;padding:.5rem;margin:.25rem 0;width:100%;box-sizing:border-box}"
+    "button{cursor:pointer}</style>"
+)
+
+
+def _page(body: str, status: int = 200) -> HTMLResponse:
+    return HTMLResponse(f"<!doctype html><meta charset=utf-8><title>Meta sign-in</title>{STYLE}<body>{body}", status)
+
+
+def _form(error: str = "", alias: str = "") -> HTMLResponse:
+    err = f"<p style=color:#b00>{escape(error)}</p>" if error else ""
+    return _page(
+        "<h2>Add a Facebook Page / Instagram account</h2>"
+        "<p>Signs in with Facebook and saves the Page (and its linked Instagram account) on this server.</p>"
+        f'{err}<form method=post><input name=alias placeholder="Alias, e.g. main" value="{escape(alias)}" required>'
+        '<input type=password name=password placeholder="Server password" required>'
+        "<button>Continue to Facebook</button></form>"
+    )
+
+
+def _put(data: dict) -> str:
+    now = time.time()
+    for k in [k for k, v in _pending.items() if v["exp"] < now]:
+        del _pending[k]
+    key = secrets.token_urlsafe(24)
+    _pending[key] = {**data, "exp": now + TTL}
+    return key
+
+
+def _pop(key: str) -> dict | None:
+    v = _pending.pop(key, None)
+    return v if v and v["exp"] >= time.time() else None
+
+
+def _done(acc) -> HTMLResponse:
+    ig = f"Instagram <b>@{escape(acc.ig_username)}</b>" if acc.ig_username else "no linked Instagram account"
+    return _page(
+        f"<h2>Added '{escape(acc.alias)}'</h2><p>Page <b>{escape(acc.page_name)}</b> with {ig}.</p>"
+        "<p>You can close this tab.</p>"
+    )
+
+
+def register(app: FastAPI, public_url: str, password: str) -> None:
+    redirect = public_url.rstrip("/") + "/auth/meta/callback"
+
+    @app.get("/auth/meta", include_in_schema=False)
+    async def start_form() -> HTMLResponse:
+        return _form()
+
+    @app.post("/auth/meta", include_in_schema=False)
+    async def start(request: Request):
+        form = await request.form()
+        alias, pw = str(form.get("alias", "")).strip().lower(), str(form.get("password", ""))
+        if not hmac.compare_digest(pw.encode(), password.encode()):
+            await asyncio.sleep(1)  # slows guessing
+            return _form("Wrong password.", alias)
+        try:
+            validate_alias(alias)
+            url = login.dialog_url(redirect, _put({"alias": alias}))
+        except Exception as e:  # noqa: BLE001 - shown to the owner
+            return _form(str(e), alias)
+        return RedirectResponse(url, status_code=303)
+
+    @app.get("/auth/meta/callback", include_in_schema=False)
+    async def callback(request: Request) -> HTMLResponse:
+        q = request.query_params
+        st = _pop(q.get("state", ""))
+        if st is None:
+            return _page(
+                "<p>This sign-in link expired or was already used. <a href=/auth/meta>Start again</a>.</p>", 400
+            )
+        if "error" in q or "code" not in q:
+            return _page(f"<p>Facebook sign-in was cancelled: {escape(q.get('error_description', ''))}</p>", 400)
+        try:
+            pages, granted = await anyio.to_thread.run_sync(login.exchange, q["code"], redirect)
+        except Exception as e:  # noqa: BLE001
+            return _page(f"<p>{escape(str(e))}</p>", 400)
+        if not pages:
+            return _page(
+                "<p>This login manages no Pages the app may see. <a href=/auth/meta>Sign in again</a> and tick the "
+                "Page on Facebook's 'choose Pages' screen.</p>",
+                400,
+            )
+        if len(pages) == 1:
+            return _done(await anyio.to_thread.run_sync(login.save, st["alias"], pages[0], granted))
+        key = _put({"alias": st["alias"], "pages": pages, "granted": granted})
+        buttons = "".join(
+            f'<form method=post action=/auth/meta/pick><input type=hidden name=key value="{key}">'
+            f'<input type=hidden name=page value="{escape(p["id"])}"><button>{escape(p.get("name", p["id"]))}'
+            + (
+                f" + Instagram @{escape(p['instagram_business_account'].get('username', ''))}"
+                if p.get("instagram_business_account")
+                else ""
+            )
+            + "</button></form>"
+            for p in pages
+        )
+        return _page(f"<h2>Which Page is '{escape(st['alias'])}'?</h2>{buttons}")
+
+    @app.post("/auth/meta/pick", include_in_schema=False)
+    async def pick(request: Request) -> HTMLResponse:
+        form = await request.form()
+        st = _pop(str(form.get("key", "")))
+        page = next((p for p in (st or {}).get("pages", []) if p["id"] == form.get("page")), None)
+        if st is None or page is None:
+            return _page("<p>This choice expired. <a href=/auth/meta>Start again</a>.</p>", 400)
+        try:
+            acc = await anyio.to_thread.run_sync(login.save, st["alias"], page, st["granted"])
+        except Exception as e:  # noqa: BLE001
+            return _page(f"<p>{escape(str(e))}</p>", 400)
+        return _done(acc)

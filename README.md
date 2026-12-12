@@ -80,7 +80,9 @@ Full inputs: [docs/TOOLS.md](docs/TOOLS.md). Options: `--read-only`, `--transpor
 - **REST API:** set `MCMETA_SERVE=both` (or `api`). See [docs/REST.md](docs/REST.md).
 - **claude.ai connector:** with `MCMETA_PUBLIC_URL=https://<host>` set, add `https://<host>/mcp` as a custom
   connector in claude.ai and approve it once with the server password (`MCMETA_OAUTH_PASSWORD`, or the HTTP token).
-- **Logins on a server:** sign in on your own computer, then `mcmeta auth export` and paste the line into
+- **Sign in on the server:** with `MCMETA_PUBLIC_URL` set, open `https://<host>/auth/meta`, type an alias and the
+  server password, and pick the Page on Facebook.
+- **Or move logins:** sign in on your own computer, then `mcmeta auth export` and paste the line into
   `mcmeta auth import` on the server (it carries the app id and secret too, so treat it as a secret).
 - **Docker:** `docker build -t mcmeta .` then
   `docker run -p 8765:8765 -e MCMETA_HTTP_TOKEN=... -v ~/.config/multi-channel-meta-mcp:/config mcmeta`.

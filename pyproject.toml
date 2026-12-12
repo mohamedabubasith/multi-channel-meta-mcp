@@ -1,6 +1,6 @@
 [project]
 name = "multi-channel-meta-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "Facebook Pages and Instagram MCP server and REST API for Claude, Codex, OpenCode and n8n. Manage several Pages and Instagram accounts from one self-hosted server: publish Reels, photos, carousels, stories and posts."
 readme = "README.md"
 license = "MIT"

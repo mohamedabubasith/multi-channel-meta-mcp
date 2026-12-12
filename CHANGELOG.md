@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 - 2026-12-12
+
+- Sign in Pages on the server itself: `/auth/meta` (server password, then Facebook) with an https redirect
+  (`<MCMETA_PUBLIC_URL>/auth/meta/callback`). Meta no longer accepts http redirect URIs.
+- Docs: Instagram-only permissions.
+
 ## 0.1.0 - 2026-12-12
 
 First release.

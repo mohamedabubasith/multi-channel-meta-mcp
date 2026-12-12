@@ -63,6 +63,11 @@ def build_app(server: MCPServer, *, host: str, token: str, public_url: str, prov
     async def healthz() -> dict:
         return {"ok": True, "serve": mode}
 
+    if public_url.startswith("https://") and token:  # sign in Pages on the server itself
+        from .meta_login import register as register_meta_login
+
+        register_meta_login(app, public_url, os.environ.get("MCMETA_OAUTH_PASSWORD") or token)
+
     if mode in ("mcp", "both"):
         if provider:  # the SDK checks tokens on /mcp (OAuth or the static token); /login approves new connectors
             from .oauth import register_routes

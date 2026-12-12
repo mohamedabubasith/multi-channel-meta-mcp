@@ -99,29 +99,33 @@ def _choose(pages: list[dict], page: str) -> dict:
     return pages[int(n) - 1]
 
 
-def sign_in(alias: str, *, page: str = "", port: int = DEFAULT_PORT, open_browser: bool = True) -> Account:
-    alias = validate_alias(alias)
+def app_config() -> tuple[str, str, str]:
     app_id, secret, config_id = meta_app()
     if not (app_id and secret):
         raise AccountError(
             "No Meta app set up. Create one (see docs/SETUP_META.md), then save its id and secret as app.json in "
             "the config folder (`mcmeta doctor` shows where), or set MCMETA_APP_ID and MCMETA_APP_SECRET."
         )
-    state, redirect = secrets.token_urlsafe(16), f"http://localhost:{port}/callback"
+    return app_id, secret, config_id
+
+
+def dialog_url(redirect: str, state: str) -> str:
+    app_id, _, config_id = app_config()
     q = {"client_id": app_id, "redirect_uri": redirect, "state": state, "response_type": "code"}
     q.update({"config_id": config_id} if config_id else {"scope": ",".join(SCOPES)})
-    code = _wait_for_code(
-        port, state, f"https://www.facebook.com/{GRAPH_VERSION}/dialog/oauth?{urlencode(q)}", open_browser
-    )
-    short = _graph("oauth/access_token", client_id=app_id, client_secret=secret, redirect_uri=redirect, code=code)[
-        "access_token"
-    ]
+    return f"https://www.facebook.com/{GRAPH_VERSION}/dialog/oauth?{urlencode(q)}"
+
+
+def exchange(code: str, redirect: str) -> tuple[list[dict], list[str]]:
+    """Code -> long-lived user token -> (the Pages it manages with their tokens, the granted permissions)."""
+    app_id, secret, _ = app_config()
+    short = _graph("oauth/access_token", client_id=app_id, client_secret=secret, redirect_uri=redirect, code=code)
     user = _graph(
         "oauth/access_token",
         grant_type="fb_exchange_token",
         client_id=app_id,
         client_secret=secret,
-        fb_exchange_token=short,
+        fb_exchange_token=short["access_token"],
     )["access_token"]
     pages = _graph(
         "me/accounts",
@@ -129,18 +133,27 @@ def sign_in(alias: str, *, page: str = "", port: int = DEFAULT_PORT, open_browse
         limit=100,
         access_token=user,
     ).get("data", [])
-    p = _choose(pages, page)
-    granted = [
-        x["permission"] for x in _graph("me/permissions", access_token=user).get("data", []) if x["status"] == "granted"
-    ]
-    ig = p.get("instagram_business_account") or {}
+    perms = _graph("me/permissions", access_token=user).get("data", [])
+    return pages, [x["permission"] for x in perms if x["status"] == "granted"]
+
+
+def save(alias: str, page: dict, granted: list[str]) -> Account:
+    ig = page.get("instagram_business_account") or {}
     acc = Account(
-        alias=alias,
-        page_id=p["id"],
-        page_name=p.get("name", ""),
+        alias=validate_alias(alias),
+        page_id=page["id"],
+        page_name=page.get("name", ""),
         ig_user_id=ig.get("id", ""),
         ig_username=ig.get("username", ""),
         scopes=granted,
     )
-    add_account(acc, json.dumps({"page_token": p["access_token"]}))
+    add_account(acc, json.dumps({"page_token": page["access_token"]}))
     return acc
+
+
+def sign_in(alias: str, *, page: str = "", port: int = DEFAULT_PORT, open_browser: bool = True) -> Account:
+    alias = validate_alias(alias)
+    state, redirect = secrets.token_urlsafe(16), f"http://localhost:{port}/callback"
+    code = _wait_for_code(port, state, dialog_url(redirect, state), open_browser)
+    pages, granted = exchange(code, redirect)
+    return save(alias, _choose(pages, page), granted)
