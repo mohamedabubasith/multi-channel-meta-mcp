@@ -52,22 +52,12 @@ LOGINS = ("facebook", "instagram")
 
 
 def login_mode() -> str:
-    """MCMETA_LOGIN: `facebook` (default; Pages, and Instagram accounts linked to them) or `instagram` (Instagram
-    professional accounts on their own, no Facebook Page needed; Facebook tools are hidden)."""
+    """MCMETA_LOGIN: `facebook` (default; Pages, and Instagram accounts linked to them) or `instagram` (Meta's
+    Unified login: Instagram professional accounts on their own, no Facebook Page needed; Facebook tools hidden)."""
     mode = os.environ.get("MCMETA_LOGIN", "facebook").strip().lower()
     if mode not in LOGINS:
         raise ValueError(f"MCMETA_LOGIN must be facebook or instagram; got '{mode}'.")
     return mode
-
-
-def ig_app() -> tuple[str, str]:
-    """The Instagram app id and secret (Instagram use case > API setup with Instagram login), for MCMETA_LOGIN=instagram.
-    From MCMETA_IG_APP_ID / MCMETA_IG_APP_SECRET, else ig_app_id / ig_app_secret in app.json."""
-    raw = json.loads(app_path().read_text()) if app_path().exists() else {}
-    return tuple(
-        (os.environ.get(e, "") or str(raw.get(k, ""))).strip()
-        for e, k in (("MCMETA_IG_APP_ID", "ig_app_id"), ("MCMETA_IG_APP_SECRET", "ig_app_secret"))
-    )
 
 
 @dataclass

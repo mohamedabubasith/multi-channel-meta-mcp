@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 import httpx
 
-from ..config import GRAPH_VERSION, ig_app, meta_app
+from ..config import GRAPH_VERSION, meta_app
 from ..errors import AccountError, from_graph_error
 from .store import Account, add_account, validate_alias
 
@@ -159,83 +159,26 @@ def sign_in(alias: str, *, page: str = "", port: int = DEFAULT_PORT, open_browse
     return save(alias, _choose(pages, page), granted)
 
 
-# --- Instagram login (MCMETA_LOGIN=instagram): no Facebook Page needed ------------------------------------------
-
-IG_SCOPES = (
-    "instagram_business_basic",
-    "instagram_business_content_publish",
-    "instagram_business_manage_comments",
-    "instagram_business_manage_insights",
-)
+# --- Unified login (MCMETA_LOGIN=instagram): Instagram accounts without a Facebook Page ----------------------------
+#
+# Facebook Login for Business with a configuration whose token type is "System-user access token" and whose asset is
+# an Instagram account. The code becomes a business system-user token (it does not expire) and the shared Instagram
+# accounts are listed by /me/assigned_instagram_accounts. Calls then go to graph.facebook.com as usual.
 
 
-def ig_config() -> tuple[str, str]:
-    app_id, secret = ig_app()
-    if not (app_id and secret):
-        raise AccountError(
-            "No Instagram app set up. In your Meta app open Use cases > Instagram > API setup with Instagram login, "
-            "copy the Instagram app ID and secret into MCMETA_IG_APP_ID and MCMETA_IG_APP_SECRET."
-        )
-    return app_id, secret
+def unified_exchange(code: str, redirect: str) -> tuple[list[dict], str]:
+    """Code -> (the Instagram accounts shared with the app: [{id, username}], the token)."""
+    app_id, secret, _ = app_config()
+    token = _graph("oauth/access_token", client_id=app_id, client_secret=secret, redirect_uri=redirect, code=code)[
+        "access_token"
+    ]
+    accounts = _graph("me/assigned_instagram_accounts", fields="id,username", limit=100, access_token=token)
+    return accounts.get("data", []), token
 
 
-def ig_dialog_url(redirect: str, state: str) -> str:
-    app_id, _ = ig_config()
-    q = {
-        "client_id": app_id,
-        "redirect_uri": redirect,
-        "response_type": "code",
-        "scope": ",".join(IG_SCOPES),
-        "state": state,
-        "force_reauth": "true",
-    }
-    return f"https://www.instagram.com/oauth/authorize?{urlencode(q)}"
-
-
-def ig_exchange(code: str, redirect: str) -> tuple[dict, str]:
-    """Code -> 60-day token -> ({user_id, username}, token json to save)."""
-    app_id, secret = ig_config()
-    form = {
-        "client_id": app_id,
-        "client_secret": secret,
-        "grant_type": "authorization_code",
-        "redirect_uri": redirect,
-        "code": code.removesuffix("#_"),
-    }
-    r = httpx.post("https://api.instagram.com/oauth/access_token", data=form, timeout=30)
-    body = r.json()
-    if r.status_code >= 400 or "error_message" in body or "error" in body:
-        msg = body.get("error_message") or body.get("error", {}).get("message", r.text[:300])
-        raise AccountError(f"Instagram sign-in failed: {msg}")
-    short = (body.get("data") or [body])[0]["access_token"]
-    r = httpx.get(
-        "https://graph.instagram.com/access_token",
-        params={"grant_type": "ig_exchange_token", "client_secret": secret, "access_token": short},
-        timeout=30,
-    )
-    body = r.json()
-    if r.status_code >= 400 or "error" in body:
-        raise from_graph_error(body, r.status_code)
-    token, now = body["access_token"], time.time()
-    me = httpx.get(
-        f"https://graph.instagram.com/{GRAPH_VERSION}/me",
-        params={"fields": "user_id,username"},
-        headers={"Authorization": f"Bearer {token}"},
-        timeout=30,
-    ).json()
-    if "error" in me:
-        raise from_graph_error(me, 400)
-    tok = {"ig_token": token, "issued_at": now, "expires_at": now + int(body.get("expires_in", 5184000))}
-    return {"user_id": str(me.get("user_id") or me["id"]), "username": me.get("username", "")}, json.dumps(tok)
-
-
-def ig_save(alias: str, profile: dict, token_json: str) -> Account:
+def ig_save(alias: str, ig: dict, token: str) -> Account:
     acc = Account(
-        alias=validate_alias(alias),
-        ig_user_id=profile["user_id"],
-        ig_username=profile["username"],
-        scopes=list(IG_SCOPES),
-        login="instagram",
+        alias=validate_alias(alias), ig_user_id=str(ig["id"]), ig_username=ig.get("username", ""), login="instagram"
     )
-    add_account(acc, token_json)
+    add_account(acc, json.dumps({"page_token": token}))
     return acc

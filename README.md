@@ -92,8 +92,7 @@ Full inputs: [docs/TOOLS.md](docs/TOOLS.md). Options: `--read-only`, `--transpor
 | Variable | Default | Meaning |
 |---|---|---|
 | `MCMETA_SERVE` | `mcp` | `mcp`, `api` or `both` |
-| `MCMETA_LOGIN` | `facebook` | `facebook` (Pages + linked Instagram) or `instagram` (Instagram only, no Page; hides Facebook tools) |
-| `MCMETA_IG_APP_ID`, `MCMETA_IG_APP_SECRET` | | Instagram app id and secret, for `MCMETA_LOGIN=instagram` |
+| `MCMETA_LOGIN` | `facebook` | `facebook` (Pages + linked Instagram) or `instagram` (Meta's Unified login: Instagram only, no Page; hides Facebook tools) |
 | `MCMETA_HTTP_TOKEN` | | Bearer token, at least 24 characters; required off localhost |
 | `MCMETA_PUBLIC_URL` | | Public https address; turns on the claude.ai login |
 | `MCMETA_APP_ID`, `MCMETA_APP_SECRET` | | Instead of `app.json` |

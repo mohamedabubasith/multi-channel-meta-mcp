@@ -2,8 +2,9 @@
 
 ## 0.1.2 - 2026-12-12
 
-- `MCMETA_LOGIN=instagram`: Instagram's own login (no Facebook Page needed), calls to graph.instagram.com, 60-day
-  logins renewed automatically; Facebook tools are hidden in this mode. `MCMETA_LOGIN=facebook` stays the default.
+- `MCMETA_LOGIN=instagram`: Meta's Unified login (Instagram accounts without a Facebook Page, a business token that
+  does not expire, accounts from /me/assigned_instagram_accounts); Facebook tools are hidden in this mode.
+  `MCMETA_LOGIN=facebook` stays the default.
 - Secrets no longer appear in the server log; app settings are trimmed of stray spaces.
 
 ## 0.1.1 - 2026-12-12

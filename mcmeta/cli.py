@@ -79,10 +79,7 @@ def _auth(args: argparse.Namespace) -> None:
         from .config import login_mode
 
         if login_mode() == "instagram":
-            raise SystemExit(
-                "Instagram login only returns to https addresses, so it runs on the server: open "
-                "https://<your-server>/auth/meta. (Or use MCMETA_LOGIN=facebook for a Page-linked account.)"
-            )
+            raise SystemExit("MCMETA_LOGIN=instagram signs in on the server: open https://<your-server>/auth/meta.")
 
         acc = sign_in(args.alias, page=args.page, port=args.port, open_browser=not args.no_browser)
         ig = f" + Instagram @{acc.ig_username}" if acc.ig_username else " (no linked Instagram account)"

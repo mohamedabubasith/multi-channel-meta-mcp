@@ -5,27 +5,23 @@ from __future__ import annotations
 
 import json
 import os
-import time
 from pathlib import Path
 from typing import Any
 
 import httpx
 
-from .auth.store import Account, load_token, resolve, save_token
+from .auth.store import Account, load_token, resolve
 from .config import GRAPH_VERSION
 from .errors import AccountError, MetaError, from_graph_error
 from .safety import audit
 
 GRAPH = "https://graph.facebook.com"
-IG_GRAPH = "https://graph.instagram.com"
-REFRESH_BEFORE = 15 * 86400  # renew an Instagram-login token when it has less than 15 days left
 RUPLOAD = "https://rupload.facebook.com"
 TIMEOUT = httpx.Timeout(60.0, read=600.0)
 
 
 class Graph:
     transport: httpx.AsyncBaseTransport | None = None  # tests set a MockTransport
-    sync_transport: httpx.BaseTransport | None = None
 
     @classmethod
     def client(cls) -> httpx.AsyncClient:
@@ -33,38 +29,14 @@ class Graph:
 
 
 def page_token(acc: Account) -> str:
-    """The account's access token. Instagram-login tokens last 60 days; this renews them when under 15 days remain
-    (each use extends them, so an account used at least every ~45 days never expires)."""
     raw = load_token(acc.alias)
     if not raw:
         raise AccountError(f"No saved login for '{acc.alias}'. Sign it in again (/auth/meta or `mcmeta auth add`).")
-    tok = json.loads(raw)
-    if acc.login != "instagram":
-        return tok["page_token"]
-    now = time.time()
-    if tok.get("expires_at", 0) < now:
-        raise AccountError(f"The Instagram login for '{acc.alias}' expired. Sign it in again at /auth/meta.")
-    if tok["expires_at"] - now < REFRESH_BEFORE and now - tok.get("issued_at", 0) > 86400:
-        try:
-            with httpx.Client(transport=Graph.sync_transport, timeout=30) as c:
-                r = c.get(
-                    f"{IG_GRAPH}/refresh_access_token",
-                    params={"grant_type": "ig_refresh_token", "access_token": tok["ig_token"]},
-                ).json()
-            tok = {
-                "ig_token": r["access_token"],
-                "issued_at": now,
-                "expires_at": now + int(r.get("expires_in", 5184000)),
-            }
-            save_token(acc.alias, json.dumps(tok))
-        except (httpx.HTTPError, KeyError, ValueError):
-            pass  # still valid for days; try again next call
-    return tok["ig_token"]
+    return json.loads(raw)["page_token"]
 
 
-def url(path: str, acc: Account | None = None) -> str:
-    host = IG_GRAPH if acc is not None and acc.login == "instagram" else GRAPH
-    return f"{host}/{GRAPH_VERSION}/{path.lstrip('/')}"
+def url(path: str) -> str:
+    return f"{GRAPH}/{GRAPH_VERSION}/{path.lstrip('/')}"
 
 
 async def _send(method: str, target: str, *, alias: str, token: str, **kw) -> Any:
@@ -84,7 +56,7 @@ async def _send(method: str, target: str, *, alias: str, token: str, **kw) -> An
 
 async def get(account: str, path: str, params: dict | None = None) -> Any:
     acc = resolve(account)
-    return await _send("GET", url(path, acc), alias=acc.alias, token=page_token(acc), params=params or {})
+    return await _send("GET", url(path), alias=acc.alias, token=page_token(acc), params=params or {})
 
 
 async def post(
@@ -99,7 +71,7 @@ async def post(
     """A write. Recorded in the audit log, whether it worked or not."""
     acc = resolve(account)
     try:
-        res = await _send("POST", url(path, acc), alias=acc.alias, token=page_token(acc), data=data or {}, files=files)
+        res = await _send("POST", url(path), alias=acc.alias, token=page_token(acc), data=data or {}, files=files)
     except MetaError as e:
         audit.record(acc.alias, audit_as or f"POST {path}", target=target, ok=False, detail=str(e)[:300])
         raise
@@ -110,7 +82,7 @@ async def post(
 async def delete(account: str, path: str, *, audit_as: str = "") -> Any:
     acc = resolve(account)
     try:
-        res = await _send("DELETE", url(path, acc), alias=acc.alias, token=page_token(acc))
+        res = await _send("DELETE", url(path), alias=acc.alias, token=page_token(acc))
     except MetaError as e:
         audit.record(acc.alias, audit_as or f"DELETE {path}", target=path, ok=False, detail=str(e)[:300])
         raise

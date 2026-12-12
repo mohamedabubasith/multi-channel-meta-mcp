@@ -25,7 +25,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(probe, "have_ffmpeg", lambda: False)
     monkeypatch.setattr(instagram, "POLL_S", 0)
     yield
-    Graph.transport = Graph.sync_transport = None
+    Graph.transport = None
 
 
 @pytest.fixture

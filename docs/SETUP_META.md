@@ -3,8 +3,8 @@
 Pick one login for the server with `MCMETA_LOGIN`:
 
 - `facebook` (default): Facebook Pages, and Instagram accounts linked to them. Follow sections 1-5 below.
-- `instagram`: Instagram professional accounts on their own, no Facebook Page needed; the Facebook tools are hidden.
-  Follow [Instagram login](#instagram-login) at the end.
+- `instagram`: Meta's Unified login. Instagram professional accounts on their own, no Facebook Page needed; the
+  Facebook tools are hidden. Follow [Instagram only: Unified login](#instagram-only-unified-login) at the end.
 
 The server signs in to Facebook with **your own** Meta app. Nobody else's app is involved, and the app only signs in
 Pages you manage, so it can stay in development mode: no App Review is needed for your own accounts.
@@ -94,16 +94,22 @@ If you only post to Instagram, leave out `pages_manage_posts`. The Page permissi
 `pages_read_engagement` and `business_management` stay: they are how the login finds the Instagram account linked
 to your Page.
 
-## Instagram login
+## Instagram only: Unified login
 
-For `MCMETA_LOGIN=instagram`. Needs a server with an https address (Instagram only returns to https).
+For `MCMETA_LOGIN=instagram`. Meta no longer offers "API setup with Instagram login" to new apps; Unified login
+replaces it. It needs a Business portfolio that holds the Instagram account, and a server with an https address.
 
-1. In your Meta app: **Use cases > Instagram API > Customise > API setup with Instagram login**.
-2. Copy the **Instagram app ID** and **Instagram app secret** shown there (they differ from the Meta App ID).
-3. Under **Set up Instagram business login > Business login settings**, add the OAuth redirect URI
-   `https://<your-server>/auth/meta/callback` and save.
-4. On the server set `MCMETA_LOGIN=instagram`, `MCMETA_IG_APP_ID` and `MCMETA_IG_APP_SECRET`, then restart it.
-5. Open `https://<your-server>/auth/meta`, type an alias and the server password, and sign in with Instagram.
+1. In Meta Business Suite > Settings > Accounts > Instagram accounts, add your Instagram account to the portfolio
+   your app is connected to.
+2. In your Meta app: **Use cases > Instagram API > Customise > API setup with Unified login**. Create the
+   configuration it offers: token type **System-user access token**, asset **Instagram account**, permissions
+   `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_insights`
+   (drop the ads and messages ones unless you need them). Copy its **Configuration ID**.
+3. Under **Facebook Login for Business > Settings**, make sure `https://<your-server>/auth/meta/callback` is in
+   **Valid OAuth Redirect URIs**.
+4. On the server set `MCMETA_LOGIN=instagram`, `MCMETA_APP_ID`, `MCMETA_APP_SECRET` and
+   `MCMETA_LOGIN_CONFIG_ID` (the Unified login configuration), then restart it.
+5. Open `https://<your-server>/auth/meta`, type an alias and the server password, sign in with Facebook and share
+   the Instagram account.
 
-The login lasts 60 days; the server renews it by itself when it is used, so an account used at least every
-~45 days never expires. If it does expire, sign in again at `/auth/meta`.
+The token belongs to your business portfolio and does not expire; removing the app from the portfolio revokes it.

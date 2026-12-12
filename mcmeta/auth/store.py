@@ -32,7 +32,7 @@ class Account:
     ig_username: str = ""
     scopes: list[str] = field(default_factory=list)
     added_at: str = ""
-    login: str = "facebook"  # facebook | instagram: which login (and Graph host) this account uses
+    login: str = "facebook"  # facebook (Page login) | instagram (Unified login, no Page)
 
 
 def _registry_path() -> Path:
@@ -83,7 +83,7 @@ def resolve(account: str) -> Account:
 def need_page(acc: Account) -> str:
     if not acc.page_id:
         raise AccountError(
-            f"'{acc.alias}' is an Instagram-only account (Instagram login), so it has no Facebook Page. Facebook tools "
+            f"'{acc.alias}' is an Instagram-only account (Unified login), so it has no Facebook Page. Facebook tools "
             "need an account added with MCMETA_LOGIN=facebook."
         )
     return acc.page_id

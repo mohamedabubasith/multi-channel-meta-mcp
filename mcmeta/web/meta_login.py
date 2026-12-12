@@ -38,21 +38,20 @@ def _page(body: str, status: int = 200) -> HTMLResponse:
 def _form(error: str = "", alias: str = "") -> HTMLResponse:
     err = f"<p style=color:#b00>{escape(error)}</p>" if error else ""
     if login_mode() == "instagram":
-        head, site = (
-            "<h2>Add an Instagram account</h2><p>Signs in with Instagram and saves the account here.</p>",
-            "Instagram",
+        head = (
+            "<h2>Add an Instagram account</h2><p>Signs in with Facebook (Unified login) and saves the Instagram "
+            "account you share; no Facebook Page needed.</p>"
         )
     else:
         head = (
             "<h2>Add a Facebook Page / Instagram account</h2>"
             "<p>Signs in with Facebook and saves the Page (and its linked Instagram account) here.</p>"
         )
-        site = "Facebook"
     return _page(
         f"{head}{err}<form method=post>"
         f'<input name=alias placeholder="Alias, e.g. main" value="{escape(alias)}" required>'
         '<input type=password name=password placeholder="Server password" required>'
-        f"<button>Continue to {site}</button></form>"
+        "<button>Continue to Facebook</button></form>"
     )
 
 
@@ -80,6 +79,10 @@ def _done(acc) -> HTMLResponse:
     )
 
 
+def _save(alias: str, page: dict, granted: list[str], token: str):
+    return login.ig_save(alias, page["ig"], token) if "ig" in page else login.save(alias, page, granted)
+
+
 def register(app: FastAPI, public_url: str, password: str) -> None:
     redirect = public_url.rstrip("/") + "/auth/meta/callback"
 
@@ -97,8 +100,7 @@ def register(app: FastAPI, public_url: str, password: str) -> None:
         try:
             validate_alias(alias)
             state = _put({"alias": alias})
-            ig = login_mode() == "instagram"
-            url = (login.ig_dialog_url if ig else login.dialog_url)(redirect, state)
+            url = login.dialog_url(redirect, state)
         except Exception as e:  # noqa: BLE001 - shown to the owner
             return _form(str(e), alias)
         return RedirectResponse(url, status_code=303)
@@ -113,16 +115,24 @@ def register(app: FastAPI, public_url: str, password: str) -> None:
             )
         if "error" in q or "code" not in q:
             return _page(f"<p>Facebook sign-in was cancelled: {escape(q.get('error_description', ''))}</p>", 400)
-        if login_mode() == "instagram":
-            try:
-                profile, tok = await anyio.to_thread.run_sync(login.ig_exchange, q["code"], redirect)
-                return _done(await anyio.to_thread.run_sync(login.ig_save, st["alias"], profile, tok))
-            except Exception as e:  # noqa: BLE001
-                return _page(f"<p>{escape(str(e))}</p>", 400)
+        ig = login_mode() == "instagram"
         try:
-            pages, granted = await anyio.to_thread.run_sync(login.exchange, q["code"], redirect)
+            if ig:
+                accounts, token = await anyio.to_thread.run_sync(login.unified_exchange, q["code"], redirect)
+                pages = [{"id": a["id"], "name": "@" + a.get("username", a["id"]), "ig": a} for a in accounts]
+                granted: list[str] = []
+            else:
+                pages, granted = await anyio.to_thread.run_sync(login.exchange, q["code"], redirect)
+                token = ""
         except Exception as e:  # noqa: BLE001
             return _page(f"<p>{escape(str(e))}</p>", 400)
+        if ig and not pages:
+            return _page(
+                "<h2>No Instagram account was shared</h2><p>On Facebook's screens, choose the Instagram account to "
+                "share with this app. If it is not offered, add it to your Business portfolio first (Meta Business "
+                "Suite &gt; Settings &gt; Accounts &gt; Instagram accounts). <a href=/auth/meta>Sign in again</a>.</p>",
+                400,
+            )
         if not pages:
             return _page(
                 "<h2>No Page was shared</h2><p>Facebook returned no Pages for this login, so there is nothing to save. "
@@ -134,8 +144,8 @@ def register(app: FastAPI, public_url: str, password: str) -> None:
                 400,
             )
         if len(pages) == 1:
-            return _done(await anyio.to_thread.run_sync(login.save, st["alias"], pages[0], granted))
-        key = _put({"alias": st["alias"], "pages": pages, "granted": granted})
+            return _done(await anyio.to_thread.run_sync(_save, st["alias"], pages[0], granted, token))
+        key = _put({"alias": st["alias"], "pages": pages, "granted": granted, "token": token})
         buttons = "".join(
             f'<form method=post action=/auth/meta/pick><input type=hidden name=key value="{key}">'
             f'<input type=hidden name=page value="{escape(p["id"])}"><button>{escape(p.get("name", p["id"]))}'
@@ -157,7 +167,7 @@ def register(app: FastAPI, public_url: str, password: str) -> None:
         if st is None or page is None:
             return _page("<p>This choice expired. <a href=/auth/meta>Start again</a>.</p>", 400)
         try:
-            acc = await anyio.to_thread.run_sync(login.save, st["alias"], page, st["granted"])
+            acc = await anyio.to_thread.run_sync(_save, st["alias"], page, st["granted"], st["token"])
         except Exception as e:  # noqa: BLE001
             return _page(f"<p>{escape(str(e))}</p>", 400)
         return _done(acc)
